@@ -1,3 +1,7 @@
 node_modules/
 .env
 *.db
+
+eventease.db-shm
+eventease.db-wal
+eventease.db
