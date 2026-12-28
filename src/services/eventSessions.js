@@ -154,7 +154,7 @@ function createEventSessions(db) {
     return db.prepare('SELECT * FROM event_sessions WHERE id=?').get(result.lastInsertRowid);
 
   }
-).immediate();
+);
 
   const bookTx = db.transaction((sessionId,
    userId) => {
@@ -215,7 +215,7 @@ function createEventSessions(db) {
 ;
 
   }
-).immediate();
+);
 
   function list(eventValue,
    userValue = null) {
@@ -246,7 +246,7 @@ function createEventSessions(db) {
   function book(sessionValue,
    userValue) {
 
-    return bookTx(parseId(sessionValue,
+    return bookTx.immediate(parseId(sessionValue,
      'sessionId'),
      parseId(userValue,
      'userId'));
@@ -304,7 +304,7 @@ function createEventSessions(db) {
 
   return Object.freeze({
  create: (eventId,
-     input) => createTx(parseId(eventId,
+     input) => createTx.immediate(parseId(eventId,
      'eventId'),
      input || {
 
