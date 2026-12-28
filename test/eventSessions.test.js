@@ -232,21 +232,22 @@ test('requires session times to fall on the event date',
 }
 );
 
-test('rejects overlapping sessions in the same event',
+test('allows parallel tracks to overlap in the event agenda',
 ()=>{
 
  const f=setup();
   f.service.create(f.eventId,
   input);
-  assert.throws(()=>f.service.create(f.eventId,
+  const parallel=f.service.create(f.eventId,
   {
 ...input,
-    title:'Overlapping session',
+    title:'Parallel workshop',
+    room:'Studio B',
     startsAt:'2027-05-20T09:30',
     endsAt:'2027-05-20T10:30'
   }
-),
-  status(409));
+);
+  assert.equal(parallel.title,'Parallel workshop');
   f.db.close();
 
 }
