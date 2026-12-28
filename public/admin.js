@@ -1,16 +1,73 @@
 'use strict';
+
 (() => {
+
  const $=selector=>document.querySelector(selector);
- const state={token:localStorage.getItem('ee_token'),user:null,eventId:null,attendeePage:1,attendeeTotalPages:1,attendeeQuery:'',checkin:'all',busy:false};
- const headers=()=>({Accept:'application/json',...(state.token?{Authorization:'Bearer '+state.token}:{})});
- async function request(path,options={}) {
-  const response=await fetch('/api'+path,{...options,headers:{...headers(),...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
+
+ const state={
+token:localStorage.getItem('ee_token'),
+    user:null,
+    eventId:null,
+    attendeePage:1,
+    attendeeTotalPages:1,
+    attendeeQuery:'',
+    checkin:'all',
+    busy:false
+  }
+;
+
+ const headers=()=>({
+Accept:'application/json',
+    ...(state.token?{
+Authorization:'Bearer '+state.token
+    }
+:{
+
+    }
+)
+  }
+);
+
+ async function request(path,
+  options={
+
+  }
+) {
+
+  const response=await fetch('/api'+path,
+    {
+...options,
+      headers:{
+...headers(),
+        ...(options.body?{
+'Content-Type':'application/json'
+        }
+:{
+
+        }
+),
+        ...(options.headers||{
+
+        }
+)
+      }
+
+    }
+);
+
   const type=response.headers.get('content-type')||'';
+
   const data=type.includes('application/json')?await response.json():await response.text();
+
   if(!response.ok)throw new Error(data.error||'Request failed ('+response.status+').');
+
   return data;
- }
- function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
+
+  }
+
+ function escapeHtml(value){
+return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;
+    ',"'":'&#39;'}[char]));}
  function toast(message){const node=$('#toast');node.textContent=message;node.classList.add('visible');window.clearTimeout(toast.timer);toast.timer=window.setTimeout(()=>node.classList.remove('visible'),3200);}
  function setBusy(button,busy,label){if(!button)return;button.disabled=busy;button.dataset.original=button.dataset.original||button.textContent;button.textContent=busy?'Working…':(label||button.dataset.original);}
  function selectedEvent(){return state.eventId?'/operations/events/'+state.eventId:'';}
