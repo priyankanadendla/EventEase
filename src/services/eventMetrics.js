@@ -13,39 +13,23 @@ function badRequest(message,
 
 }
 
-function dateValue(value,
- field) {
-
+function dateValue(value, field) {
   if (value == null || value === '') return null;
-
-  if (typeof value !== 'string' || !/^\d{
-4
+  if (typeof value !== 'string' || value.length !== 10 ||
+      value[4] !== '-' || value[7] !== '-') {
+    badRequest(field + ' must use YYYY-MM-DD format.', field);
   }
--\d{
-2
+  for (let index = 0; index < value.length; index++) {
+    if (index === 4 || index === 7) continue;
+    if (value[index] < '0' || value[index] > '9') {
+      badRequest(field + ' must use YYYY-MM-DD format.', field);
+    }
   }
--\d{
-2
-  }
-$/.test(value)) {
-
-    badRequest(field + ' must use YYYY-MM-DD format.',
-     field);
-
-  }
-
   const parsed = new Date(value + 'T00:00:00.000Z');
-
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0,
-   10) !== value) {
-
-    badRequest(field + ' must be a real calendar date.',
-     field);
-
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    badRequest(field + ' must be a real calendar date.', field);
   }
-
   return value;
-
 }
 
 function createEventMetrics(db,
