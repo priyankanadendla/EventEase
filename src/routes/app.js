@@ -281,6 +281,7 @@ router.delete('/admin/events/:id', auth, admin, (req, res) => {
   if (result.status === 'has_registrations') {
     return res.status(409).json({ error: 'Events with registrations cannot be deleted.', registrations: result.count });
   }
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.deleted', entityType: 'event', entityId: eventId });
   return res.json({ message: 'Event deleted successfully.' });
 });
 
