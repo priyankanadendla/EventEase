@@ -6,6 +6,8 @@ const { parsePagination } = require('../utils/pagination');
 const { buildEventSearch } = require('../utils/eventSearch');
 const { cancelRegistration } = require('../services/registrationCancellation');
 const { validateEventInput } = require('../utils/eventValidation');
+const { createLogger } = require('../utils/logger');
+const logger = createLogger();
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -87,7 +89,7 @@ router.post('/events/:id/register', auth, (req, res) => {
 
     return res.status(201).json({ message: 'Registration successful' });
   } catch (error) {
-    console.error('Event registration failed:', error);
+    logger.error('Event registration failed', { message: error.message, requestId: req.requestId });
     return res.status(500).json({ error: 'Unable to complete registration.' });
   }
 });
@@ -133,7 +135,7 @@ router.post('/admin/events', auth, admin, (req, res) => {
     const created = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
     return res.status(201).json({ event: created });
   } catch (error) {
-    console.error('Admin event creation failed:', error);
+    logger.error('Admin event creation failed', { message: error.message, requestId: req.requestId });
     return res.status(500).json({ error: 'Unable to create event.' });
   }
 });
@@ -177,6 +179,39 @@ router.delete('/admin/events/:id', auth, admin, (req, res) => {
   }
   db.prepare('DELETE FROM events WHERE id = ?').run(eventId);
   return res.json({ message: 'Event deleted successfully.' });
+});
+
+router.get('/admin/events/:id/attendees', auth, admin, (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  const event = db.prepare('SELECT id, title, event_date, capacity FROM events WHERE id = ?').get(eventId);
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  const attendees = db.prepare(`
+    SELECT u.id AS user_id, u.name, u.email, r.created_at AS registered_at
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.event_id = ?
+    ORDER BY r.created_at ASC, r.id ASC
+  `).all(eventId);
+  return res.json({ event, count: attendees.length, attendees });
+});
+
+router.get('/admin/reports/event-capacity', auth, admin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT e.id, e.title, e.event_date, e.capacity,
+      COUNT(r.id) AS registered,
+      MAX(e.capacity - COUNT(r.id), 0) AS remaining,
+      CASE WHEN e.capacity = 0 THEN 0
+        ELSE ROUND(COUNT(r.id) * 100.0 / e.capacity, 1)
+      END AS fill_percent
+    FROM events e
+    LEFT JOIN registrations r ON r.event_id = e.id
+    GROUP BY e.id
+    ORDER BY e.event_date ASC, e.id ASC
+  `).all();
+  return res.json({ events: rows, totalEvents: rows.length });
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
