@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { auth, admin } = require('../middleware');
+const { recordAuditLog } = require('../services/auditLog');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -222,6 +223,7 @@ router.post('/admin/events', auth, admin, (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(values.title, values.category, values.description, values.venue, body.event_date, capacity, price);
   const event = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.created', entityType: 'event', entityId: event.id, metadata: { title: event.title } });
   return res.status(201).json({ event });
 });
 
@@ -257,7 +259,9 @@ router.put('/admin/events/:id', auth, admin, (req, res) => {
     const registered = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?').get(eventId).count;
     return res.status(409).json({ error: 'Capacity cannot be lower than existing registrations.', registered });
   }
-  return res.json({ event: db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) });
+  const updatedEvent = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.updated', entityType: 'event', entityId: eventId, metadata: { title: updatedEvent.title } });
+  return res.json({ event: updatedEvent });
 });
 
 const deleteUnregisteredEvent = db.transaction(eventId => {
