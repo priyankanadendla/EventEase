@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { auth, admin } = require('../middleware');
+const { parsePagination } = require('../utils/pagination');
+const { buildEventSearch } = require('../utils/eventSearch');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -29,15 +31,37 @@ const registerForEvent = db.transaction((userId, eventId) => {
 }).immediate();
 
 router.get('/events', (req, res) => {
-  const q = '%' + (req.query.q || '') + '%';
+  const search = buildEventSearch(req.query.q);
+  const pagination = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+  const where = search.pattern
+    ? "WHERE e.title LIKE ? ESCAPE '\\\\' OR e.category LIKE ? ESCAPE '\\\\' OR e.venue LIKE ? ESCAPE '\\\\'"
+    : '';
+  const params = search.pattern
+    ? [search.pattern, search.pattern, search.pattern]
+    : [];
+  const total = db.prepare(`SELECT COUNT(*) AS count FROM events e ${where}`).get(...params).count;
   const events = db.prepare(`
     SELECT e.*,
     (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) registered
     FROM events e
-    WHERE e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?
-    ORDER BY event_date
-  `).all(q, q, q);
-  res.json(events);
+    ${where}
+    ORDER BY e.event_date, e.id
+    LIMIT ? OFFSET ?
+  `).all(...params, pagination.limit, pagination.offset);
+
+  // Keep the original array response for existing clients; paged clients opt in with page/limit.
+  if (req.query.page !== undefined || req.query.limit !== undefined) {
+    return res.json({
+      items: events,
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages: Math.ceil(total / pagination.limit)
+      }
+    });
+  }
+  return res.json(events);
 });
 
 router.post('/events/:id/register', auth, (req, res) => {
