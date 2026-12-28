@@ -127,6 +127,25 @@ router.get('/registrations/mine', auth, (req, res) => {
   return res.json({ items: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
+router.get('/admin/users', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+  const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const where = search ? 'WHERE name LIKE ? OR email LIKE ?' : '';
+  const params = search ? ['%' + search + '%', '%' + search + '%'] : [];
+  const total = db.prepare('SELECT COUNT(*) AS count FROM users ' + where).get(...params).count;
+  const users = db.prepare(`
+    SELECT id, name, email, role, created_at
+    FROM users ${where}
+    ORDER BY created_at DESC, id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items: users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
