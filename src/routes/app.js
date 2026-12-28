@@ -179,6 +179,23 @@ router.delete('/admin/events/:id', auth, admin, (req, res) => {
   return res.json({ message: 'Event deleted successfully.' });
 });
 
+router.get('/admin/events/:id/attendees', auth, admin, (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  const event = db.prepare('SELECT id, title, event_date, capacity FROM events WHERE id = ?').get(eventId);
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  const attendees = db.prepare(`
+    SELECT u.id AS user_id, u.name, u.email, r.created_at AS registered_at
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.event_id = ?
+    ORDER BY r.created_at ASC, r.id ASC
+  `).all(eventId);
+  return res.json({ event, count: attendees.length, attendees });
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
