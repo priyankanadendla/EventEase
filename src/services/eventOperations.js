@@ -119,7 +119,7 @@ waitlistId:next.id,
   return regId.get(inserted.lastInsertRowid);
 
   }
-).immediate();
+);
 
  const joinTx=db.transaction((eventId,
   userId)=>{
@@ -181,7 +181,7 @@ id:waitId,
 ;
 
   }
-).immediate();
+);
 
  const cancelTx=db.transaction((userId,
   eventId)=>{
@@ -202,7 +202,7 @@ id:waitId,
     'registration',
     reg.id);
 
-  const promoted=promoteTx(eventId,
+  const promoted=promoteTx.immediate(eventId,
     null);
 
   return{
@@ -212,7 +212,7 @@ cancelledRegistrationId:reg.id,
 ;
 
   }
-).immediate();
+);
 
  function attendeeList(eventValue,
   filters={
@@ -323,7 +323,7 @@ registrationId:rid,
 
  function joinWaitlist(eventValue,
   userValue){
-return joinTx(idOf(eventValue,
+return joinTx.immediate(idOf(eventValue,
     'eventId'),
     idOf(userValue,
     'userId'));
@@ -356,7 +356,7 @@ id:item.id,
 
  function promoteNext(eventValue,
   actorValue){
-return promoteTx(idOf(eventValue,
+return promoteTx.immediate(idOf(eventValue,
     'eventId'),
     actorValue==null?null:idOf(actorValue,
     'actorId'));
@@ -365,7 +365,7 @@ return promoteTx(idOf(eventValue,
 
  function cancelRegistration(userValue,
   eventValue){
-return cancelTx(idOf(userValue,
+return cancelTx.immediate(idOf(userValue,
     'userId'),
     idOf(eventValue,
     'eventId'));
