@@ -28,6 +28,17 @@ const registerForEvent = db.transaction((userId, eventId) => {
   return { status: 'registered' };
 }).immediate();
 
+router.get('/events/categories', (req, res) => {
+  const categories = db.prepare(`
+    SELECT category, COUNT(*) AS event_count
+    FROM events
+    WHERE TRIM(category) <> ''
+    GROUP BY category COLLATE NOCASE
+    ORDER BY category COLLATE NOCASE
+  `).all();
+  return res.json({ categories });
+});
+
 router.get('/events', (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const from = typeof req.query.from === 'string' ? req.query.from : '';
