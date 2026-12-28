@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { auth } = require('../middleware');
+const { auth, admin } = require('../middleware');
 
 router.get('/events', (req, res) => {
   const q = '%' + (req.query.q || '') + '%';
@@ -45,8 +45,7 @@ router.get('/registrations/mine', auth, (req, res) => {
   res.json(rows);
 });
 
-router.get('/admin/summary', auth, (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
   const users = db.prepare('SELECT COUNT(*) count FROM users').get().count;
