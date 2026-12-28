@@ -5,6 +5,7 @@ const { auth, admin } = require('../middleware');
 const { parsePagination } = require('../utils/pagination');
 const { buildEventSearch } = require('../utils/eventSearch');
 const { cancelRegistration } = require('../services/registrationCancellation');
+const { validateEventInput } = require('../utils/eventValidation');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -115,6 +116,25 @@ router.delete('/registrations/:eventId', auth, (req, res) => {
   } catch (error) {
     if (error instanceof TypeError) return res.status(400).json({ error: error.message });
     return res.status(500).json({ error: 'Unable to cancel registration.' });
+  }
+});
+
+router.post('/admin/events', auth, admin, (req, res) => {
+  const validation = validateEventInput(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: validation.error, field: validation.field });
+  }
+  const event = validation.value;
+  try {
+    const result = db.prepare(`
+      INSERT INTO events (title, category, description, venue, event_date, capacity, price)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(event.title, event.category, event.description, event.venue, event.event_date, event.capacity, event.price);
+    const created = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
+    return res.status(201).json({ event: created });
+  } catch (error) {
+    console.error('Admin event creation failed:', error);
+    return res.status(500).json({ error: 'Unable to create event.' });
   }
 });
 
