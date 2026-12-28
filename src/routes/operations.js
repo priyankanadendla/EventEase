@@ -28,6 +28,7 @@ createEventSessions
 const operations=createEventOperations(db);
 
 const sessions=createEventSessions(db);
+const metrics=createEventMetrics(db);
 
 router.use(auth);
 
@@ -65,6 +66,8 @@ return admin(req,
 
 }
 
+router.get('/analytics',adminOnly,run((req,res)=>res.json(metrics.overview(req.query))));
+router.get('/events/:eventId/metrics',adminOnly,run((req,res)=>res.json(metrics.eventDetail(req.params.eventId))));
 router.get('/events/:eventId/sessions',
 run((req,
 res)=>res.json({
