@@ -196,6 +196,22 @@ router.get('/admin/events/:id/attendees', auth, admin, (req, res) => {
   return res.json({ event, count: attendees.length, attendees });
 });
 
+router.get('/admin/reports/event-capacity', auth, admin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT e.id, e.title, e.event_date, e.capacity,
+      COUNT(r.id) AS registered,
+      MAX(e.capacity - COUNT(r.id), 0) AS remaining,
+      CASE WHEN e.capacity = 0 THEN 0
+        ELSE ROUND(COUNT(r.id) * 100.0 / e.capacity, 1)
+      END AS fill_percent
+    FROM events e
+    LEFT JOIN registrations r ON r.event_id = e.id
+    GROUP BY e.id
+    ORDER BY e.event_date ASC, e.id ASC
+  `).all();
+  return res.json({ events: rows, totalEvents: rows.length });
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
