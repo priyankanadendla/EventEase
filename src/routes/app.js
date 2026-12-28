@@ -183,6 +183,28 @@ router.get('/admin/registrations', auth, admin, (req, res) => {
   return res.json({ items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
+router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT r.id AS registration_id, r.created_at AS registered_at,
+      u.name AS attendee_name, u.email,
+      e.title AS event_title, e.event_date, e.venue
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    JOIN events e ON e.id = r.event_id
+    ORDER BY r.created_at DESC, r.id DESC
+  `).all();
+  const columns = ['registration_id', 'registered_at', 'attendee_name', 'email', 'event_title', 'event_date', 'venue'];
+  const csvCell = value => {
+    let text = value == null ? '' : String(value);
+    if (['=', '+', '-', '@'].includes(text.trimStart()[0])) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const csv = [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="eventease-registrations.csv"');
+  return res.send('\uFEFF' + csv);
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
