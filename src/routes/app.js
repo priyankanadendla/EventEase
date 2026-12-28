@@ -221,7 +221,7 @@ router.post('/admin/events', auth, admin, (req, res) => {
     }
     values[field] = body[field].trim();
   }
-  if (typeof body.event_date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.event_date) || Number.isNaN(Date.parse(body.event_date))) {
+  if (!isValidISODate(body.event_date)) {
     return res.status(400).json({ error: 'event_date must use YYYY-MM-DD format.', field: 'event_date' });
   }
   const capacity = Number(body.capacity);
@@ -249,7 +249,7 @@ router.put('/admin/events/:id', auth, admin, (req, res) => {
     }
     values[field] = body[field].trim();
   }
-  if (typeof body.event_date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.event_date) || Number.isNaN(Date.parse(body.event_date))) {
+  if (!isValidISODate(body.event_date)) {
     return res.status(400).json({ error: 'event_date must use YYYY-MM-DD format.', field: 'event_date' });
   }
   const capacity = Number(body.capacity);
