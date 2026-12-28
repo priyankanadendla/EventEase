@@ -13,4 +13,4 @@ async function register(id){if(!user)return authForm('login');try{await api('/ev
 async function mine(){if(!user)return authForm('login');try{let a=await api('/registrations/mine');$('#content').innerHTML='<div class="heading"><div><small>YOUR PLANS</small><h2>My registrations</h2></div></div><div class="grid">'+(a.map(e=>`<article class="card"><span class="tag">${esc(e.category)}</span><h3>${esc(e.title)}</h3><p>${esc(e.venue)} · ${esc(e.event_date)}</p></article>`).join('')||'<p>No registrations yet.</p>')+'</div>'}catch(e){msg(e.message)}}
 function showEvents(){location.reload()}
 $('#eventsTab').onclick=showEvents;$('#explore').onclick=()=>$('#content').scrollIntoView({behavior:'smooth'});$('#mineTab').onclick=mine;$('#search').oninput=e=>load(e.target.value);
-if(user)$('#account').textContent='Sign out';load();
+if(user){$('#account').textContent='Sign out';if(user.role==='admin'){const link=document.createElement('a');link.href='/admin.html';link.textContent='Organizer console';link.className='organizer-link';$('#account').parentElement.insertBefore(link,$('#account'));}}load();

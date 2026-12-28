@@ -1,7 +1,8 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const configuredSecret = process.env.JWT_SECRET;
 if (process.env.NODE_ENV === 'production' && !configuredSecret) throw new Error('JWT_SECRET must be configured when NODE_ENV=production.');
-const SECRET = configuredSecret || 'local_development_secret_change_me';
+const SECRET = configuredSecret || crypto.randomBytes(32).toString('hex');
 function auth(req, res, next) {
   try {
     const header = req.headers.authorization || '';

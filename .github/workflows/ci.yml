@@ -34,4 +34,12 @@ jobs:
           node --check src/middleware.js
           node --check src/routes/auth.js
           node --check src/routes/app.js
+          node --check src/routes/adminEvents.js
+          node --check src/routes/operations.js
+          node --check src/services/eventOperations.js
+          node --check src/services/eventSessions.js
+          node --check src/services/eventMetrics.js
+          node --check src/utils/csv.js
           node --check public/app.js
+          node --check public/admin.js
+          node --test
