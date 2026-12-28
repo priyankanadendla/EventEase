@@ -25,6 +25,11 @@ createEventSessions
 }
 =require('../services/eventSessions');
 
+const {
+createEventMetrics
+}
+=require('../services/eventMetrics');
+
 const operations=createEventOperations(db);
 
 const sessions=createEventSessions(db);
