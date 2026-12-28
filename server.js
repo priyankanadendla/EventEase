@@ -5,8 +5,16 @@ const path = require('path');
 require('./src/database');
 const authRoutes = require('./src/routes/auth');
 const appRoutes = require('./src/routes/app');
+const { requestId } = require('./src/middleware/requestId');
+const { securityHeaders } = require('./src/middleware/securityHeaders');
+const { errorHandler } = require('./src/middleware/errorHandler');
+const { createLogger } = require('./src/utils/logger');
+
 const app = express();
+const logger = createLogger();
 app.disable('x-powered-by');
+app.use(requestId());
+app.use(securityHeaders());
 app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -14,11 +22,6 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'EventEase AP
 app.use('/api/auth', authRoutes);
 app.use('/api', appRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
-app.use((err, req, res, next) => {
-  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large.' });
-  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) return res.status(400).json({ error: 'Request body must contain valid JSON.' });
-  console.error(err);
-  return res.status(500).json({ error: 'Unexpected server error.' });
-});
+app.use(errorHandler({ logger }));
 const port = Number(process.env.PORT) || 4200;
-app.listen(port, () => console.log(`EventEase running at http://localhost:${port}`));
+app.listen(port, () => logger.info('EventEase server started', { port }));
