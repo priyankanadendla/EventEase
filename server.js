@@ -1,4 +1,6 @@
 require('dotenv').config();
+const { loadConfig } = require('./src/utils/config');
+const config = loadConfig();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -23,5 +25,5 @@ app.use('/api/auth', authRoutes);
 app.use('/api', appRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 app.use(errorHandler({ logger }));
-const port = Number(process.env.PORT) || 4200;
+const port = config.port;
 app.listen(port, () => logger.info('EventEase server started', { port }));

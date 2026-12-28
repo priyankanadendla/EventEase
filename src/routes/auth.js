@@ -5,6 +5,9 @@ const db = require('../database');
 const { SECRET, auth } = require('../middleware');
 const { createRateLimiter } = require('../middleware/rateLimiter');
 const { validateRegistrationInput } = require('../utils/registrationValidation');
+const { validateProfileUpdate } = require('../utils/profileValidation');
+const { createLogger } = require('../utils/logger');
+const logger = createLogger();
 
 const registrationLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
@@ -25,6 +28,7 @@ router.post('/register', registrationLimiter, (req, res) => {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(409).json({ error: 'Email already registered.' });
     }
+    logger.error('Account registration failed', { message: error.message });
     return res.status(500).json({ error: 'Unable to create account.' });
   }
 });
@@ -41,4 +45,25 @@ router.post('/login', loginLimiter, (req, res) => {
 });
 
 router.get('/me', auth, (req, res) => res.json({ user: req.user }));
+
+router.patch('/me', auth, (req, res) => {
+  const validation = validateProfileUpdate(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: validation.error, field: validation.field });
+  }
+  const updates = validation.value;
+  try {
+    const fields = Object.keys(updates);
+    const assignments = fields.map(field => field + ' = ?').join(', ');
+    db.prepare('UPDATE users SET ' + assignments + ' WHERE id = ?')
+      .run(...fields.map(field => updates[field]), req.user.id);
+    const account = db.prepare('SELECT id, name, email, role FROM users WHERE id = ?').get(req.user.id);
+    return res.json({ user: account });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      return res.status(409).json({ error: 'Email already registered.' });
+    }
+    return res.status(500).json({ error: 'Unable to update profile.' });
+  }
+});
 module.exports = router;
