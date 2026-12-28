@@ -191,6 +191,9 @@ id:waitId,
     if(!reg)fail(404,
     'Registration not found.');
 
+  const bookingTable=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='session_bookings'").get();
+  if(bookingTable)db.prepare('DELETE FROM session_bookings WHERE user_id=? AND session_id IN (SELECT id FROM event_sessions WHERE event_id=?)').run(userId,eventId);
+
   db.prepare('DELETE FROM registrations WHERE id=?').run(reg.id);
 
   audit(eventId,
