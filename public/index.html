@@ -1,1 +1,34 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EventEase</title><link rel="stylesheet" href="/style.css"></head><body><header><a class="logo">EventEase<span>.</span></a><nav><button id="eventsTab">Explore events</button><button id="mineTab">My registrations</button><button class="cta" id="account">Sign in</button></nav></header><main><section class="hero"><div><small>MAKE MOMENTS HAPPEN</small><h1>Find your next<br><em>great experience.</em></h1><p>Discover events, meet people and save your spot.</p><button class="cta" id="explore">Explore events →</button></div><div class="heroBox"><b>Discover</b><p>Technology · Music · Design · Community</p><strong>One place. Many experiences.</strong></div></section><section id="content"><div class="heading"><div><small>CURATED FOR YOU</small><h2>Upcoming events</h2></div><input id="search" placeholder="Search events or venue"></div><div id="list" class="grid"></div></section></main><div id="modal" class="overlay hide"><div class="dialog"><button id="x" class="x">×</button><div id="modalContent"></div></div></div><div id="toast"></div><script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="Discover events, meet people and save your spot with EventEase.">
+  <title>EventEase</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="/" aria-label="EventEase home">EventEase<span>.</span></a>
+    <nav aria-label="Main navigation">
+      <button id="eventsTab" type="button">Explore events</button>
+      <button id="mineTab" type="button">My registrations</button>
+      <button class="cta" id="account" type="button">Sign in</button>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div><small>MAKE MOMENTS HAPPEN</small><h1 id="hero-title">Find your next<br><em>great experience.</em></h1><p>Discover events, meet people and save your spot.</p><button class="cta" id="explore" type="button">Explore events →</button></div>
+      <div class="heroBox"><b>Discover</b><p>Technology · Music · Design · Community</p><strong>One place. Many experiences.</strong></div>
+    </section>
+    <section id="content" aria-labelledby="events-title">
+      <div class="heading"><div><small>CURATED FOR YOU</small><h2 id="events-title">Upcoming events</h2></div><label class="visually-hidden" for="search">Search events or venue</label><input id="search" type="search" placeholder="Search events or venue"></div>
+      <div id="list" class="grid" aria-live="polite"></div>
+    </section>
+  </main>
+  <div id="modal" class="overlay hide"><div class="dialog" role="dialog" aria-modal="true" aria-label="EventEase account"><button id="x" class="x" type="button" aria-label="Close dialog">×</button><div id="modalContent"></div></div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
