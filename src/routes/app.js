@@ -6,6 +6,8 @@ const { parsePagination } = require('../utils/pagination');
 const { buildEventSearch } = require('../utils/eventSearch');
 const { cancelRegistration } = require('../services/registrationCancellation');
 const { validateEventInput } = require('../utils/eventValidation');
+const { createLogger } = require('../utils/logger');
+const logger = createLogger();
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -87,7 +89,7 @@ router.post('/events/:id/register', auth, (req, res) => {
 
     return res.status(201).json({ message: 'Registration successful' });
   } catch (error) {
-    console.error('Event registration failed:', error);
+    logger.error('Event registration failed', { message: error.message, requestId: req.requestId });
     return res.status(500).json({ error: 'Unable to complete registration.' });
   }
 });
@@ -133,7 +135,7 @@ router.post('/admin/events', auth, admin, (req, res) => {
     const created = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
     return res.status(201).json({ event: created });
   } catch (error) {
-    console.error('Admin event creation failed:', error);
+    logger.error('Admin event creation failed', { message: error.message, requestId: req.requestId });
     return res.status(500).json({ error: 'Unable to create event.' });
   }
 });
