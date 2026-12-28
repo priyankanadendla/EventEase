@@ -29,15 +29,30 @@ const registerForEvent = db.transaction((userId, eventId) => {
 }).immediate();
 
 router.get('/events', (req, res) => {
-  const q = '%' + (req.query.q || '') + '%';
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const from = typeof req.query.from === 'string' ? req.query.from : '';
+  const to = typeof req.query.to === 'string' ? req.query.to : '';
+  const validDate = value => !value || /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  if (!validDate(from) || !validDate(to) || (from && to && from > to)) {
+    return res.status(400).json({ error: 'Provide valid from/to dates in YYYY-MM-DD order.' });
+  }
+  const filters = [];
+  const params = [];
+  if (query) {
+    filters.push('(e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?)');
+    const pattern = '%' + query.replace(/[\\\\%_]/g, char => '\\\\' + char) + '%';
+    params.push(pattern, pattern, pattern);
+  }
+  if (from) { filters.push('e.event_date >= ?'); params.push(from); }
+  if (to) { filters.push('e.event_date <= ?'); params.push(to); }
+  const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
   const events = db.prepare(`
     SELECT e.*,
-    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) registered
-    FROM events e
-    WHERE e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?
-    ORDER BY event_date
-  `).all(q, q, q);
-  res.json(events);
+      (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) registered
+    FROM events e ${where}
+    ORDER BY e.event_date, e.id
+  `).all(...params);
+  return res.json(events);
 });
 
 router.get('/events/:id', (req, res) => {
