@@ -196,7 +196,7 @@ router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
   const columns = ['registration_id', 'registered_at', 'attendee_name', 'email', 'event_title', 'event_date', 'venue'];
   const csvCell = value => {
     let text = value == null ? '' : String(value);
-    if (/^[\\s]*[=+\\-@]/.test(text)) text = "'" + text;
+    if (['=', '+', '-', '@'].includes(text.trimStart()[0])) text = "'" + text;
     return '"' + text.replace(/"/g, '""') + '"';
   };
   const csv = [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
