@@ -285,6 +285,28 @@ router.delete('/admin/events/:id', auth, admin, (req, res) => {
   return res.json({ message: 'Event deleted successfully.' });
 });
 
+router.get('/admin/audit-logs', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 25 : Number(req.query.limit);
+  const action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const where = action ? 'WHERE a.action = ?' : '';
+  const params = action ? [action] : [];
+  const total = db.prepare('SELECT COUNT(*) AS count FROM audit_logs a ' + where).get(...params).count;
+  const items = db.prepare(`
+    SELECT a.id, a.actor_user_id, u.name AS actor_name, a.action,
+      a.entity_type, a.entity_id, a.metadata_json, a.created_at
+    FROM audit_logs a
+    JOIN users u ON u.id = a.actor_user_id
+    ${where}
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items: items.map(item => ({ ...item, metadata: JSON.parse(item.metadata_json) })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
