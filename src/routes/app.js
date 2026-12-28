@@ -132,6 +132,79 @@ router.get('/registrations/mine', auth, (req, res) => {
   return res.json({ items: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
+router.get('/admin/users', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+  const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const where = search ? 'WHERE name LIKE ? OR email LIKE ?' : '';
+  const params = search ? ['%' + search + '%', '%' + search + '%'] : [];
+  const total = db.prepare('SELECT COUNT(*) AS count FROM users ' + where).get(...params).count;
+  const users = db.prepare(`
+    SELECT id, name, email, role, created_at
+    FROM users ${where}
+    ORDER BY created_at DESC, id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items: users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
+router.get('/admin/registrations', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 25 : Number(req.query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const filters = [];
+  const params = [];
+  for (const key of ['event_id', 'user_id']) {
+    if (req.query[key] !== undefined) {
+      const value = Number(req.query[key]);
+      if (!Number.isSafeInteger(value) || value <= 0) return res.status(400).json({ error: key + ' must be a positive integer.' });
+      filters.push('r.' + key + ' = ?');
+      params.push(value);
+    }
+  }
+  const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
+  const total = db.prepare('SELECT COUNT(*) AS count FROM registrations r ' + where).get(...params).count;
+  const items = db.prepare(`
+    SELECT r.id AS registration_id, r.created_at AS registered_at,
+      u.id AS user_id, u.name AS user_name, u.email,
+      e.id AS event_id, e.title AS event_title, e.event_date
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    JOIN events e ON e.id = r.event_id
+    ${where}
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
+router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT r.id AS registration_id, r.created_at AS registered_at,
+      u.name AS attendee_name, u.email,
+      e.title AS event_title, e.event_date, e.venue
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    JOIN events e ON e.id = r.event_id
+    ORDER BY r.created_at DESC, r.id DESC
+  `).all();
+  const columns = ['registration_id', 'registered_at', 'attendee_name', 'email', 'event_title', 'event_date', 'venue'];
+  const csvCell = value => {
+    let text = value == null ? '' : String(value);
+    if (['=', '+', '-', '@'].includes(text.trimStart()[0])) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const csv = [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="eventease-registrations.csv"');
+  return res.send('\uFEFF' + csv);
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
