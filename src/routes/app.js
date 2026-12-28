@@ -1,6 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const isValidISODate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00.000Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
 const { auth, admin } = require('../middleware');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
@@ -203,6 +208,41 @@ router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="eventease-registrations.csv"');
   return res.send('\uFEFF' + csv);
+});
+
+router.put('/admin/events/:id', auth, admin, (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'A valid event ID is required.' });
+  const body = req.body || {};
+  const fields = ['title', 'category', 'description', 'venue'];
+  const values = {};
+  for (const field of fields) {
+    if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 2000) {
+      return res.status(400).json({ error: field + ' is required and must be at most 2000 characters.', field });
+    }
+    values[field] = body[field].trim();
+  }
+  if (!isValidISODate(body.event_date)) {
+    return res.status(400).json({ error: 'event_date must use YYYY-MM-DD format.', field: 'event_date' });
+  }
+  const capacity = Number(body.capacity);
+  const price = Number(body.price);
+  if (!Number.isSafeInteger(capacity) || capacity < 1) return res.status(400).json({ error: 'capacity must be a positive integer.', field: 'capacity' });
+  if (!Number.isFinite(price) || price < 0) return res.status(400).json({ error: 'price must be zero or greater.', field: 'price' });
+  const update = db.prepare(`
+    UPDATE events
+    SET title = ?, category = ?, description = ?, venue = ?, event_date = ?, capacity = ?, price = ?
+    WHERE id = ?
+      AND ? >= (SELECT COUNT(*) FROM registrations WHERE event_id = ?)
+  `);
+  const result = update.run(values.title, values.category, values.description, values.venue, body.event_date, capacity, price, eventId, capacity, eventId);
+  if (!result.changes) {
+    const exists = db.prepare('SELECT id FROM events WHERE id = ?').get(eventId);
+    if (!exists) return res.status(404).json({ error: 'Event not found.' });
+    const registered = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?').get(eventId).count;
+    return res.status(409).json({ error: 'Capacity cannot be lower than existing registrations.', registered });
+  }
+  return res.json({ event: db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) });
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
