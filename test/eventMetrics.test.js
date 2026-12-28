@@ -311,6 +311,7 @@ test('event detail includes feedback and session utilization',
  () => {
 
   const f = fixture();
+  f.db.prepare("UPDATE events SET event_date='2027-04-01' WHERE id=1").run();
 
   f.operations.submitFeedback(1,
   1,
@@ -331,9 +332,9 @@ rating:5,
 
     room:'Hall A',
 
-    startsAt:'2027-06-01T09:00',
+    startsAt:'2027-04-01T09:00',
 
-    endsAt:'2027-06-01T10:00',
+    endsAt:'2027-04-01T10:00',
 
     capacity:5
 
@@ -392,6 +393,7 @@ test('overview does not duplicate registration or revenue totals across categori
  () => {
 
   const f = fixture();
+  f.db.prepare("UPDATE events SET event_date='2027-04-01' WHERE id=1").run();
 
   f.operations.checkIn(1,
   1);
