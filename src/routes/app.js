@@ -40,6 +40,21 @@ router.get('/events', (req, res) => {
   res.json(events);
 });
 
+router.get('/events/:id', (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  const event = db.prepare(`
+    SELECT e.*,
+      (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) AS registered,
+      MAX(e.capacity - (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id), 0) AS remaining
+    FROM events e WHERE e.id = ?
+  `).get(eventId);
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  return res.json({ event });
+});
+
 router.post('/events/:id/register', auth, (req, res) => {
   const eventId = Number(req.params.id);
   if (!Number.isSafeInteger(eventId) || eventId <= 0) {
