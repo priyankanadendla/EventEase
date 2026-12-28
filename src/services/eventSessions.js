@@ -131,15 +131,6 @@ function createEventSessions(db) {
      'Capacity must be between 1 and 5,000.',
      'capacity');
 
-    const overlap = db.prepare(
-      "SELECT id FROM event_sessions WHERE event_id=? AND starts_at < ? AND ends_at > ? LIMIT 1"
-    ).get(eventId,
-     endsAt,
-     startsAt);
-
-    if (overlap) throw problem(409,
-     'This session overlaps another session for the event.');
-
     const result = db.prepare(
       "INSERT INTO event_sessions(event_id,title,description,speaker,room,starts_at,ends_at,capacity) VALUES(?,?,?,?,?,?,?,?)"
     ).run(eventId,
