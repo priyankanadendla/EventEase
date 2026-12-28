@@ -1,0 +1,19 @@
+
+        const Database=require('better-sqlite3');
+        const db=new Database('eventease.db');
+        db.pragma('journal_mode = WAL');
+        db.exec(`
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'user',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,category TEXT NOT NULL,description TEXT NOT NULL,venue TEXT NOT NULL,event_date TEXT NOT NULL,capacity INTEGER NOT NULL,price REAL NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS registrations(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,event_id INTEGER NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,event_id),FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(event_id) REFERENCES events(id));
+`);
+
+const n=db.prepare('SELECT COUNT(*) n FROM events').get().n;
+if(!n){const s=db.prepare('INSERT INTO events(title,category,description,venue,event_date,capacity,price) VALUES(?,?,?,?,?,?,?)');[
+['Tech Summit 2027','Technology','A full day of talks, demos and networking for developers.','Convention Centre, Hyderabad','2027-02-18',250,299],
+['Design Meetup','Design','A creative meetup for UI/UX designers and product thinkers.','The WorkHub, Bengaluru','2027-03-06',100,149],
+['Campus Music Night','Music','An evening of live performances by emerging campus artists.','University Open Grounds, Guntur','2027-03-20',500,99],
+['Startup Connect','Business','Meet founders, learn from their journeys and build connections.','Innovation Hub, Vijayawada','2027-04-02',180,199]
+].forEach(x=>s.run(...x))}
+
+        module.exports=db;
