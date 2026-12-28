@@ -6,6 +6,8 @@ const { SECRET, auth } = require('../middleware');
 const { createRateLimiter } = require('../middleware/rateLimiter');
 const { validateRegistrationInput } = require('../utils/registrationValidation');
 const { validateProfileUpdate } = require('../utils/profileValidation');
+const { createLogger } = require('../utils/logger');
+const logger = createLogger();
 
 const registrationLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
@@ -26,6 +28,7 @@ router.post('/register', registrationLimiter, (req, res) => {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(409).json({ error: 'Email already registered.' });
     }
+    logger.error('Account registration failed', { message: error.message });
     return res.status(500).json({ error: 'Unable to create account.' });
   }
 });
