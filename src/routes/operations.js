@@ -22,9 +22,11 @@ router.post('/events/:eventId/announcements',adminOnly,run((req,res)=>res.status
 router.get('/events/:eventId/feedback',adminOnly,run((req,res)=>res.json(operations.feedbackForEvent(req.params.eventId,req.query))));
 router.get('/events/:eventId/audit',adminOnly,run((req,res)=>res.json(operations.auditTrail(req.params.eventId,req.query))));
 router.get('/events/:eventId/attendees.csv',adminOnly,run((req,res)=>{
- const result=operations.attendeeList(req.params.eventId,{page:1,limit:100});
+ const first=operations.attendeeList(req.params.eventId,{page:1,limit:100});
+ const rows=[...first.items];
+ for(let page=2;page<=first.pagination.totalPages;page++)rows.push(...operations.attendeeList(req.params.eventId,{page,limit:100}).items);
  const columns=['registration_id','user_id','name','email','registered_at','checked_in_at'];
- const csv=toCsv(columns,result.items);
+ const csv=toCsv(columns,rows);
  res.setHeader('Content-Type','text/csv; charset=utf-8');
  res.setHeader('Content-Disposition','attachment; filename="event-attendees.csv"');
  return res.send('\uFEFF'+csv);
