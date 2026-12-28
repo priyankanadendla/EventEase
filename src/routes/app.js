@@ -138,6 +138,27 @@ router.post('/admin/events', auth, admin, (req, res) => {
   }
 });
 
+router.put('/admin/events/:id', auth, admin, (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  const existing = db.prepare('SELECT id FROM events WHERE id = ?').get(eventId);
+  if (!existing) return res.status(404).json({ error: 'Event not found.' });
+
+  const validation = validateEventInput(req.body || {});
+  if (!validation.valid) {
+    return res.status(400).json({ error: validation.error, field: validation.field });
+  }
+  const event = validation.value;
+  db.prepare(`
+    UPDATE events
+    SET title = ?, category = ?, description = ?, venue = ?, event_date = ?, capacity = ?, price = ?
+    WHERE id = ?
+  `).run(event.title, event.category, event.description, event.venue, event.event_date, event.capacity, event.price, eventId);
+  return res.json({ event: db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) });
+});
+
 router.get('/admin/summary', auth, admin, (req, res) => {
   const events = db.prepare('SELECT COUNT(*) count FROM events').get().count;
   const registrations = db.prepare('SELECT COUNT(*) count FROM registrations').get().count;
