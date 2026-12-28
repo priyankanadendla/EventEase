@@ -7,6 +7,7 @@ const isValidISODate = value => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 const { auth, admin } = require('../middleware');
+const { recordAuditLog } = require('../services/auditLog');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -210,6 +211,32 @@ router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
   return res.send('\uFEFF' + csv);
 });
 
+router.post('/admin/events', auth, admin, (req, res) => {
+  const body = req.body || {};
+  const required = ['title', 'category', 'description', 'venue'];
+  const values = {};
+  for (const field of required) {
+    if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 2000) {
+      return res.status(400).json({ error: field + ' is required and must be at most 2000 characters.', field });
+    }
+    values[field] = body[field].trim();
+  }
+  if (!isValidISODate(body.event_date)) {
+    return res.status(400).json({ error: 'event_date must use YYYY-MM-DD format.', field: 'event_date' });
+  }
+  const capacity = Number(body.capacity);
+  const price = body.price === undefined ? 0 : Number(body.price);
+  if (!Number.isSafeInteger(capacity) || capacity < 1) return res.status(400).json({ error: 'capacity must be a positive integer.', field: 'capacity' });
+  if (!Number.isFinite(price) || price < 0) return res.status(400).json({ error: 'price must be zero or greater.', field: 'price' });
+  const result = db.prepare(`
+    INSERT INTO events (title, category, description, venue, event_date, capacity, price)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(values.title, values.category, values.description, values.venue, body.event_date, capacity, price);
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.created', entityType: 'event', entityId: event.id, metadata: { title: event.title } });
+  return res.status(201).json({ event });
+});
+
 router.put('/admin/events/:id', auth, admin, (req, res) => {
   const eventId = Number(req.params.id);
   if (!Number.isSafeInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'A valid event ID is required.' });
@@ -242,7 +269,52 @@ router.put('/admin/events/:id', auth, admin, (req, res) => {
     const registered = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?').get(eventId).count;
     return res.status(409).json({ error: 'Capacity cannot be lower than existing registrations.', registered });
   }
-  return res.json({ event: db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) });
+  const updatedEvent = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.updated', entityType: 'event', entityId: eventId, metadata: { title: updatedEvent.title } });
+  return res.json({ event: updatedEvent });
+});
+
+const deleteUnregisteredEvent = db.transaction(eventId => {
+  const event = db.prepare('SELECT id FROM events WHERE id = ?').get(eventId);
+  if (!event) return { status: 'not_found' };
+  const count = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?').get(eventId).count;
+  if (count > 0) return { status: 'has_registrations', count };
+  db.prepare('DELETE FROM events WHERE id = ?').run(eventId);
+  return { status: 'deleted' };
+}).immediate();
+
+router.delete('/admin/events/:id', auth, admin, (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'A valid event ID is required.' });
+  const result = deleteUnregisteredEvent(eventId);
+  if (result.status === 'not_found') return res.status(404).json({ error: 'Event not found.' });
+  if (result.status === 'has_registrations') {
+    return res.status(409).json({ error: 'Events with registrations cannot be deleted.', registrations: result.count });
+  }
+  recordAuditLog(db, { actorUserId: req.user.id, action: 'event.deleted', entityType: 'event', entityId: eventId });
+  return res.json({ message: 'Event deleted successfully.' });
+});
+
+router.get('/admin/audit-logs', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 25 : Number(req.query.limit);
+  const action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const where = action ? 'WHERE a.action = ?' : '';
+  const params = action ? [action] : [];
+  const total = db.prepare('SELECT COUNT(*) AS count FROM audit_logs a ' + where).get(...params).count;
+  const items = db.prepare(`
+    SELECT a.id, a.actor_user_id, u.name AS actor_name, a.action,
+      a.entity_type, a.entity_id, a.metadata_json, a.created_at
+    FROM audit_logs a
+    JOIN users u ON u.id = a.actor_user_id
+    ${where}
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items: items.map(item => ({ ...item, metadata: JSON.parse(item.metadata_json) })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
