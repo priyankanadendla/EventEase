@@ -9,6 +9,7 @@ const { requestId } = require('./src/middleware/requestId');
 const { securityHeaders } = require('./src/middleware/securityHeaders');
 const { errorHandler } = require('./src/middleware/errorHandler');
 const { createLogger } = require('./src/utils/logger');
+const { createShutdownHandler } = require('./src/utils/shutdown');
 
 const app = express();
 const logger = createLogger();
@@ -33,4 +34,7 @@ app.use('/api', appRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 app.use(errorHandler({ logger }));
 const port = Number(process.env.PORT) || 4200;
-app.listen(port, () => logger.info('EventEase server started', { port }));
+const httpServer = app.listen(port, () => logger.info('EventEase server started', { port }));
+const shutdown = createShutdownHandler({ server: httpServer, db, logger });
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
