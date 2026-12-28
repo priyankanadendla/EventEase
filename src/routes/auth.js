@@ -3,8 +3,12 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../database');
 const { SECRET, auth } = require('../middleware');
+const { createRateLimiter } = require('../middleware/rateLimiter');
 
-router.post('/register', (req, res) => {
+const registrationLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+
+router.post('/register', registrationLimiter, (req, res) => {
   const body = req.body || {};
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -34,7 +38,7 @@ router.post('/register', (req, res) => {
   }
 });
 
-router.post('/login', (req, res) => {
+router.post('/login', loginLimiter, (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const account = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
