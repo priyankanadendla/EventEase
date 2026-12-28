@@ -108,13 +108,23 @@ router.post('/events/:id/register', auth, (req, res) => {
 });
 
 router.get('/registrations/mine', auth, (req, res) => {
+  const hasPaging = req.query.page !== undefined || req.query.limit !== undefined;
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 50.' });
+  }
+  const total = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE user_id = ?').get(req.user.id).count;
   const rows = db.prepare(`
-    SELECT e.*, r.id AS registration_id
+    SELECT e.*, r.id AS registration_id, r.created_at AS registered_at
     FROM registrations r
     JOIN events e ON e.id = r.event_id
     WHERE r.user_id = ?
-  `).all(req.user.id);
-  res.json(rows);
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT ? OFFSET ?
+  `).all(req.user.id, limit, (page - 1) * limit);
+  if (!hasPaging) return res.json(rows);
+  return res.json({ items: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
