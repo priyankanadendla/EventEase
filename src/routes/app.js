@@ -28,16 +28,62 @@ const registerForEvent = db.transaction((userId, eventId) => {
   return { status: 'registered' };
 }).immediate();
 
+router.get('/events/categories', (req, res) => {
+  const categories = db.prepare(`
+    SELECT category, COUNT(*) AS event_count
+    FROM events
+    WHERE TRIM(category) <> ''
+    GROUP BY category COLLATE NOCASE
+    ORDER BY category COLLATE NOCASE
+  `).all();
+  return res.json({ categories });
+});
+
 router.get('/events', (req, res) => {
-  const q = '%' + (req.query.q || '') + '%';
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const from = typeof req.query.from === 'string' ? req.query.from : '';
+  const to = typeof req.query.to === 'string' ? req.query.to : '';
+  const validDate = value => {
+    if (!value) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00.000Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (!validDate(from) || !validDate(to) || (from && to && from > to)) {
+    return res.status(400).json({ error: 'Provide valid from/to dates in YYYY-MM-DD order.' });
+  }
+  const filters = [];
+  const params = [];
+  if (query) {
+    filters.push('(e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?)');
+    const pattern = '%' + query + '%';
+    params.push(pattern, pattern, pattern);
+  }
+  if (from) { filters.push('e.event_date >= ?'); params.push(from); }
+  if (to) { filters.push('e.event_date <= ?'); params.push(to); }
+  const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
   const events = db.prepare(`
     SELECT e.*,
-    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) registered
-    FROM events e
-    WHERE e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?
-    ORDER BY event_date
-  `).all(q, q, q);
-  res.json(events);
+      (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) registered
+    FROM events e ${where}
+    ORDER BY e.event_date, e.id
+  `).all(...params);
+  return res.json(events);
+});
+
+router.get('/events/:id', (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  const event = db.prepare(`
+    SELECT e.*,
+      (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) AS registered,
+      MAX(e.capacity - (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id), 0) AS remaining
+    FROM events e WHERE e.id = ?
+  `).get(eventId);
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  return res.json({ event });
 });
 
 router.post('/events/:id/register', auth, (req, res) => {
@@ -67,13 +113,96 @@ router.post('/events/:id/register', auth, (req, res) => {
 });
 
 router.get('/registrations/mine', auth, (req, res) => {
+  const hasPaging = req.query.page !== undefined || req.query.limit !== undefined;
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 50.' });
+  }
+  const total = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE user_id = ?').get(req.user.id).count;
   const rows = db.prepare(`
-    SELECT e.*, r.id AS registration_id
+    SELECT e.*, r.id AS registration_id, r.created_at AS registered_at
     FROM registrations r
     JOIN events e ON e.id = r.event_id
     WHERE r.user_id = ?
-  `).all(req.user.id);
-  res.json(rows);
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT ? OFFSET ?
+  `).all(req.user.id, limit, (page - 1) * limit);
+  if (!hasPaging) return res.json(rows);
+  return res.json({ items: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
+router.get('/admin/users', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+  const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const where = search ? 'WHERE name LIKE ? OR email LIKE ?' : '';
+  const params = search ? ['%' + search + '%', '%' + search + '%'] : [];
+  const total = db.prepare('SELECT COUNT(*) AS count FROM users ' + where).get(...params).count;
+  const users = db.prepare(`
+    SELECT id, name, email, role, created_at
+    FROM users ${where}
+    ORDER BY created_at DESC, id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items: users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
+router.get('/admin/registrations', auth, admin, (req, res) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 25 : Number(req.query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'page must be positive and limit must be between 1 and 100.' });
+  }
+  const filters = [];
+  const params = [];
+  for (const key of ['event_id', 'user_id']) {
+    if (req.query[key] !== undefined) {
+      const value = Number(req.query[key]);
+      if (!Number.isSafeInteger(value) || value <= 0) return res.status(400).json({ error: key + ' must be a positive integer.' });
+      filters.push('r.' + key + ' = ?');
+      params.push(value);
+    }
+  }
+  const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
+  const total = db.prepare('SELECT COUNT(*) AS count FROM registrations r ' + where).get(...params).count;
+  const items = db.prepare(`
+    SELECT r.id AS registration_id, r.created_at AS registered_at,
+      u.id AS user_id, u.name AS user_name, u.email,
+      e.id AS event_id, e.title AS event_title, e.event_date
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    JOIN events e ON e.id = r.event_id
+    ${where}
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, (page - 1) * limit);
+  return res.json({ items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+});
+
+router.get('/admin/exports/registrations.csv', auth, admin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT r.id AS registration_id, r.created_at AS registered_at,
+      u.name AS attendee_name, u.email,
+      e.title AS event_title, e.event_date, e.venue
+    FROM registrations r
+    JOIN users u ON u.id = r.user_id
+    JOIN events e ON e.id = r.event_id
+    ORDER BY r.created_at DESC, r.id DESC
+  `).all();
+  const columns = ['registration_id', 'registered_at', 'attendee_name', 'email', 'event_title', 'event_date', 'venue'];
+  const csvCell = value => {
+    let text = value == null ? '' : String(value);
+    if (['=', '+', '-', '@'].includes(text.trimStart()[0])) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const csv = [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="eventease-registrations.csv"');
+  return res.send('\uFEFF' + csv);
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
