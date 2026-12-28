@@ -36,7 +36,7 @@ router.get('/events', (req, res) => {
   const search = buildEventSearch(req.query.q);
   const pagination = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
   const where = search.pattern
-    ? "WHERE e.title LIKE ? ESCAPE '\\\\' OR e.category LIKE ? ESCAPE '\\\\' OR e.venue LIKE ? ESCAPE '\\\\'"
+    ? "WHERE e.title LIKE ? ESCAPE char(92) OR e.category LIKE ? ESCAPE char(92) OR e.venue LIKE ? ESCAPE char(92)"
     : '';
   const params = search.pattern
     ? [search.pattern, search.pattern, search.pattern]
