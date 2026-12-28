@@ -32,7 +32,12 @@ router.get('/events', (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const from = typeof req.query.from === 'string' ? req.query.from : '';
   const to = typeof req.query.to === 'string' ? req.query.to : '';
-  const validDate = value => !value || /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  const validDate = value => {
+    if (!value) return true;
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00.000Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
   if (!validDate(from) || !validDate(to) || (from && to && from > to)) {
     return res.status(400).json({ error: 'Provide valid from/to dates in YYYY-MM-DD order.' });
   }
@@ -40,7 +45,7 @@ router.get('/events', (req, res) => {
   const params = [];
   if (query) {
     filters.push('(e.title LIKE ? OR e.category LIKE ? OR e.venue LIKE ?)');
-    const pattern = '%' + query.replace(/[\\\\%_]/g, char => '\\\\' + char) + '%';
+    const pattern = '%' + query + '%';
     params.push(pattern, pattern, pattern);
   }
   if (from) { filters.push('e.event_date >= ?'); params.push(from); }
