@@ -31,47 +31,28 @@ function parseId(value,
 
 }
 
-function parseDateTime(value,
- field) {
-
-  if (typeof value !== 'string' || !/^\d{
-4
+function parseDateTime(value, field) {
+  if (typeof value !== 'string' || (value.length !== 16 && value.length !== 19)) {
+    throw problem(400, field + ' must use YYYY-MM-DDTHH:mm format.', field);
   }
--\d{
-2
+  const separators = [[4, '-'], [7, '-'], [10, 'T'], [13, ':']];
+  if (value.length === 19) separators.push([16, ':']);
+  for (const [index, expected] of separators) {
+    if (value[index] !== expected) throw problem(400, field + ' must use YYYY-MM-DDTHH:mm format.', field);
   }
--\d{
-2
+  const digitIndexes = [];
+  for (let index = 0; index < value.length; index++) {
+    if (![4, 7, 10, 13, 16].includes(index)) digitIndexes.push(index);
   }
-T\d{
-2
+  for (const index of digitIndexes) {
+    if (value[index] < '0' || value[index] > '9') throw problem(400, field + ' must use YYYY-MM-DDTHH:mm format.', field);
   }
-:\d{
-2
+  const normalized = value.length === 16 ? value + ':00' : value;
+  const parsed = new Date(normalized + 'Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 19) !== normalized) {
+    throw problem(400, field + ' must be a valid date and time.', field);
   }
-(:\d{
-2
-  }
-)?$/.test(value)) {
-
-    throw problem(400,
-     field + ' must use YYYY-MM-DDTHH:mm format.',
-     field);
-
-  }
-
-  const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
-
-    throw problem(400,
-     field + ' must be a valid date and time.',
-     field);
-
-  }
-
-  return value.length === 16 ? value + ':00' : value;
-
+  return normalized;
 }
 
 function createEventSessions(db) {
