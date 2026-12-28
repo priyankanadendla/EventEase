@@ -3,6 +3,31 @@ const router = express.Router();
 const db = require('../database');
 const { auth, admin } = require('../middleware');
 
+// BEGIN IMMEDIATE serializes competing registrations before the capacity check.
+const registerForEvent = db.transaction((userId, eventId) => {
+  const event = db.prepare('SELECT id, capacity FROM events WHERE id = ?').get(eventId);
+  if (!event) return { status: 'not_found' };
+
+  const count = db.prepare(
+    'SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?'
+  ).get(eventId).count;
+
+  if (count >= event.capacity) return { status: 'full' };
+
+  try {
+    db.prepare(
+      'INSERT INTO registrations (user_id, event_id) VALUES (?, ?)'
+    ).run(userId, eventId);
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      return { status: 'duplicate' };
+    }
+    throw error;
+  }
+
+  return { status: 'registered' };
+}).immediate();
+
 router.get('/events', (req, res) => {
   const q = '%' + (req.query.q || '') + '%';
   const events = db.prepare(`
@@ -20,17 +45,23 @@ router.post('/events/:id/register', auth, (req, res) => {
   if (!Number.isSafeInteger(eventId) || eventId <= 0) {
     return res.status(400).json({ error: 'A valid event ID is required.' });
   }
-  const event = db.prepare('SELECT id, capacity FROM events WHERE id = ?').get(eventId);
-  if (!event) return res.status(404).json({ error: 'Event not found.' });
+
   try {
-    const count = db.prepare('SELECT COUNT(*) AS count FROM registrations WHERE event_id = ?').get(eventId).count;
-    if (count >= event.capacity) return res.status(409).json({ error: 'This event is full.' });
-    db.prepare('INSERT INTO registrations (user_id, event_id) VALUES (?, ?)').run(req.user.id, eventId);
-    return res.status(201).json({ message: 'Registration successful' });
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    const result = registerForEvent(req.user.id, eventId);
+
+    if (result.status === 'not_found') {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+    if (result.status === 'full') {
+      return res.status(409).json({ error: 'This event is full.' });
+    }
+    if (result.status === 'duplicate') {
       return res.status(409).json({ error: 'You are already registered for this event.' });
     }
+
+    return res.status(201).json({ message: 'Registration successful' });
+  } catch (error) {
+    console.error('Event registration failed:', error);
     return res.status(500).json({ error: 'Unable to complete registration.' });
   }
 });
