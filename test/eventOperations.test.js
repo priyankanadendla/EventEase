@@ -540,6 +540,19 @@ test('cancelling a registration atomically promotes the next attendee',
 }
 );
 
+test('cancelling an event registration also releases booked session seats',()=>{
+
+ const f=fixture();
+ f.db.exec("CREATE TABLE event_sessions(id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL); CREATE TABLE session_bookings(id INTEGER PRIMARY KEY,session_id INTEGER NOT NULL,user_id INTEGER NOT NULL);");
+ f.db.prepare('INSERT INTO event_sessions(id,event_id) VALUES(1,?)').run(f.eventId);
+ f.db.prepare('INSERT INTO session_bookings(session_id,user_id) VALUES(1,1)').run();
+ f.operations.cancelRegistration(1,f.eventId);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM session_bookings WHERE user_id=1').get().n,0);
+ close(f);
+
+}
+);
+
 test('cancelling an absent registration returns not found',
 ()=>{
 
