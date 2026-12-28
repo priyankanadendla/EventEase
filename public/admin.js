@@ -32,7 +32,7 @@
  }
  async function refreshAll(){
   if(!state.eventId)return;
-  await Promise.allSettled([loadDashboard(),loadAttendees(),loadWaitlist(),loadFeedback(),loadAudit()]);
+  await Promise.allSettled([loadDashboard(),loadAttendees(),loadWaitlist(),loadFeedback(),loadAudit(),loadSessions()]);
  }
  async function loadDashboard(){
   const data=await request(selectedEvent()+'/dashboard');
@@ -59,6 +59,24 @@
   if(!data.items.length){$('#waitlistTable').innerHTML='<p class="empty-state">The waitlist is empty.</p>';$('#promoteNext').disabled=true;return;}
   $('#promoteNext').disabled=false;
   $('#waitlistTable').innerHTML='<table><thead><tr><th>Queue</th><th>Attendee</th><th>Joined</th><th>Status</th></tr></thead><tbody>'+data.items.map((person,index)=>'<tr><td>#'+(index+1)+'</td><td><strong>'+escapeHtml(person.name)+'</strong><small>'+escapeHtml(person.email)+'</small></td><td>'+escapeHtml(new Date(person.joined_at).toLocaleString())+'</td><td><span class="status '+(person.status==='waiting'?'pending':'done')+'">'+escapeHtml(person.status)+'</span></td></tr>').join('')+'</tbody></table>';
+ }
+ async function loadSessions(){
+  const data=await request(selectedEvent()+'/sessions');
+  if(!data.sessions.length){$('#sessionTable').innerHTML='<p class="empty-state">No sessions scheduled for this event yet.</p>';return;}
+  $('#sessionTable').innerHTML='<table><thead><tr><th>Session</th><th>Speaker / room</th><th>Time</th><th>Seats</th><th>Action</th></tr></thead><tbody>'+data.sessions.map(item=>'<tr><td><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.description)+'</small></td><td>'+escapeHtml(item.speaker)+'<small>'+escapeHtml(item.room)+'</small></td><td>'+escapeHtml(new Date(item.starts_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))+' – '+escapeHtml(new Date(item.ends_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))+'</td><td>'+item.booked+'/'+item.capacity+'<small>'+item.remaining+' available</small></td><td><button class="secondary-button" data-remove-session="'+item.id+'">Delete</button></td></tr>').join('')+'</tbody></table>';
+ }
+ async function createSession(event){
+  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),values=Object.fromEntries(new FormData(form));
+  values.capacity=Number(values.capacity);values.startsAt=values.startsAt;values.endsAt=values.endsAt;
+  setBusy(button,true);
+  try{await request(selectedEvent()+'/sessions',{method:'POST',body:JSON.stringify(values)});form.reset();toast('Session added to the agenda.');await loadSessions();}
+  catch(error){toast(error.message);}finally{setBusy(button,false);}
+ }
+ async function removeSession(button){
+  if(!window.confirm('Delete this session? Sessions with attendee bookings cannot be deleted.'))return;
+  setBusy(button,true);
+  try{await request('/operations/sessions/'+button.dataset.removeSession,{method:'DELETE'});toast('Session deleted.');await loadSessions();}
+  catch(error){toast(error.message);}finally{setBusy(button,false);}
  }
  async function loadFeedback(){
   const data=await request(selectedEvent()+'/feedback?page=1&limit=50');
@@ -103,7 +121,7 @@
  $('#attendeePrev').addEventListener('click',()=>{if(state.attendeePage>1){state.attendeePage--;loadAttendees().catch(error=>toast(error.message));}});
  $('#attendeeNext').addEventListener('click',()=>{if(state.attendeePage<state.attendeeTotalPages){state.attendeePage++;loadAttendees().catch(error=>toast(error.message));}});
  $('#attendeeTable').addEventListener('click',event=>{const button=event.target.closest('[data-checkin]');if(button)checkinAction(button);});
- $('#promoteNext').addEventListener('click',promote);$('#announcementForm').addEventListener('submit',publish);$('#exportAttendees').addEventListener('click',downloadAttendees);
+ $('#promoteNext').addEventListener('click',promote);$('#announcementForm').addEventListener('submit',publish);$('#exportAttendees').addEventListener('click',downloadAttendees);$('#sessionForm').addEventListener('submit',createSession);$('#sessionTable').addEventListener('click',event=>{const button=event.target.closest('[data-remove-session]');if(button)removeSession(button);});
  $('#signout').addEventListener('click',()=>{localStorage.removeItem('ee_token');localStorage.removeItem('ee_user');location.href='/';});
  $('#sectionNav').addEventListener('click',event=>{const link=event.target.closest('a');if(!link)return;$('#sectionNav').querySelectorAll('a').forEach(item=>item.classList.toggle('active',item===link));});
  start();
