@@ -4,13 +4,20 @@ const db=require('../database');
 const {auth,admin}=require('../middleware');
 const {createEventOperations}=require('../services/eventOperations');
 const {toCsv}=require('../utils/csv');
+const {createEventSessions}=require('../services/eventSessions');
 const operations=createEventOperations(db);
+const sessions=createEventSessions(db);
 router.use(auth);
 
 function run(handler){return(req,res,next)=>{try{return handler(req,res,next);}catch(error){return next(error);}};}
 function actor(req){return req.user&&req.user.id;}
 function adminOnly(req,res,next){return admin(req,res,next);}
 
+router.get('/events/:eventId/sessions',run((req,res)=>res.json({sessions:sessions.list(req.params.eventId,actor(req))})));
+router.post('/events/:eventId/sessions',adminOnly,run((req,res)=>res.status(201).json({session:sessions.create(req.params.eventId,req.body||{})})));
+router.delete('/sessions/:sessionId',adminOnly,run((req,res)=>res.json(sessions.remove(req.params.sessionId))));
+router.post('/sessions/:sessionId/book',run((req,res)=>res.status(201).json({booking:sessions.book(req.params.sessionId,actor(req))})));
+router.delete('/sessions/:sessionId/book',run((req,res)=>res.json(sessions.cancelBooking(req.params.sessionId,actor(req)))));
 router.get('/events/summary',adminOnly,run((req,res)=>res.json(operations.eventSummary(req.query))));
 router.get('/events/:eventId/dashboard',adminOnly,run((req,res)=>res.json(operations.eventDashboard(req.params.eventId))));
 router.get('/events/:eventId/attendees',adminOnly,run((req,res)=>res.json(operations.attendeeList(req.params.eventId,req.query))));
