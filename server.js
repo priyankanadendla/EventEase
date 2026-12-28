@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-require('./src/database');
+const db = require('./src/database');
 const authRoutes = require('./src/routes/auth');
 const appRoutes = require('./src/routes/app');
 const { requestId } = require('./src/middleware/requestId');
@@ -19,6 +19,15 @@ app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'EventEase API' }));
+app.get('/api/health/ready', (req, res) => {
+  try {
+    db.prepare('SELECT 1 AS ok').get();
+    return res.json({ status: 'ready', database: 'connected' });
+  } catch (error) {
+    logger.error('Readiness check failed', { message: error.message, requestId: req.requestId });
+    return res.status(503).json({ status: 'not_ready', database: 'unavailable' });
+  }
+});
 app.use('/api/auth', authRoutes);
 app.use('/api', appRoutes);
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
