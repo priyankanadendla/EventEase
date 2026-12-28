@@ -4,6 +4,7 @@ const db = require('../database');
 const { auth, admin } = require('../middleware');
 const { parsePagination } = require('../utils/pagination');
 const { buildEventSearch } = require('../utils/eventSearch');
+const { cancelRegistration } = require('../services/registrationCancellation');
 
 // BEGIN IMMEDIATE serializes competing registrations before the capacity check.
 const registerForEvent = db.transaction((userId, eventId) => {
@@ -98,6 +99,23 @@ router.get('/registrations/mine', auth, (req, res) => {
     WHERE r.user_id = ?
   `).all(req.user.id);
   res.json(rows);
+});
+
+router.delete('/registrations/:eventId', auth, (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({ error: 'A valid event ID is required.' });
+  }
+  try {
+    const result = cancelRegistration(db, req.user.id, eventId);
+    if (!result.cancelled) {
+      return res.status(404).json({ error: 'Registration not found.' });
+    }
+    return res.json({ message: 'Registration cancelled successfully.' });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ error: error.message });
+    return res.status(500).json({ error: 'Unable to cancel registration.' });
+  }
 });
 
 router.get('/admin/summary', auth, admin, (req, res) => {
